@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: e2e-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-e2e}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-e2e_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-e2e}
+    ports:
+      # Exposed on localhost only for local dev / migrations.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - e2e_pgdata:/var/lib/postgresql/data
+    networks:
+      - e2e_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-e2e} -d ${POSTGRES_DB:-e2e}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  e2e_pgdata:
+
+networks:
+  e2e_internal:
+    driver: bridge
