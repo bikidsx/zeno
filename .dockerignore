@@ -1,0 +1,35 @@
+# Dependencies & build output (rebuilt inside the image)
+node_modules
+.next
+out
+dist
+build
+
+# Local project workspaces + test artifacts (created at runtime)
+projects
+test-results
+playwright-report
+.e2e
+
+# Secrets & local env
+.env
+.env.local
+*.local
+
+# VCS & tooling
+.git
+.gitignore
+.github
+*.log
+npm-debug.log*
+
+# Editor / OS
+.vscode
+.idea
+.DS_Store
+
+# Docs & meta not needed in the image
+*.md
+task.md
+plan.md
+design.md

@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { generateText } from "ai";
 import { z } from "zod";
 import { isProviderId, resolveModel } from "@/lib/ai/registry";
-import { effectiveApiKey, readConfig } from "@/lib/config";
+import { db } from "@/db/client";
+import { providerKeys } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { effectiveApiKey } from "@/lib/config";
+import { getSessionUser } from "@/lib/session-user";
 
 // Instantiates providers + performs a network call → Node.js runtime.
 export const runtime = "nodejs";
@@ -10,12 +14,16 @@ export const runtime = "nodejs";
 const testInputSchema = z.object({
   provider: z.string().refine(isProviderId, "Unknown provider"),
   modelId: z.string().min(1),
-  // Optional: test a not-yet-saved key/baseURL typed in the UI.
   apiKey: z.string().optional(),
   baseURL: z.string().optional(),
 });
 
 export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -36,10 +44,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Unknown provider." }, { status: 400 });
   }
 
-  // Prefer a key supplied in the request; otherwise fall back to stored/env.
+  // Prefer a key supplied in the request; otherwise stored (this user) or env.
   const typedKey = parsed.data.apiKey?.trim();
-  const config = await readConfig();
-  const apiKey = typedKey || effectiveApiKey(provider, config).key;
+  const rows = await db
+    .select()
+    .from(providerKeys)
+    .where(eq(providerKeys.userId, user.id));
+  const apiKey = typedKey || effectiveApiKey(provider, rows).key;
   if (!apiKey) {
     return NextResponse.json(
       { ok: false, error: "No API key provided or configured for this provider." },
@@ -48,7 +59,8 @@ export async function POST(request: Request) {
   }
 
   const baseURL =
-    parsed.data.baseURL?.trim() || config.providers?.[provider]?.baseURL?.trim();
+    parsed.data.baseURL?.trim() ||
+    rows.find((r) => r.provider === provider)?.baseUrl?.trim();
 
   try {
     const model = resolveModel({
@@ -57,13 +69,11 @@ export async function POST(request: Request) {
       apiKey,
       ...(baseURL ? { baseURL } : {}),
     });
-
     const { text } = await generateText({
       model,
       prompt: "Reply with the single word: ok",
       abortSignal: AbortSignal.timeout(20_000),
     });
-
     return NextResponse.json({
       ok: true,
       provider,

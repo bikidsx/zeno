@@ -69,6 +69,8 @@ type Session = {
   seq: number;
   launching: Promise<void> | null;
   lastSpec: string | null;
+  /** Origin of the first navigation — used to record portable, relative URLs. */
+  baseOrigin: string | null;
 };
 
 // Persist across HMR/dev reloads.
@@ -89,6 +91,7 @@ function newSession(id: string): Session {
     seq: 0,
     launching: null,
     lastSpec: null,
+    baseOrigin: null,
   };
 }
 
@@ -242,11 +245,33 @@ export async function actNavigate(
   const withProto = /^https?:\/\//i.test(url) ? url : `https://${url}`;
   try {
     await page.goto(withProto, { waitUntil: "domcontentloaded", timeout: 30_000 });
-    s.steps.push({ kind: "goto", url: withProto });
+    if (!s.baseOrigin) {
+      try {
+        s.baseOrigin = new URL(withProto).origin;
+      } catch {
+        /* ignore */
+      }
+    }
+    // Record a relative path (not the ephemeral sandbox origin) so the generated
+    // spec is portable and uses playwright.config baseURL in CI.
+    s.steps.push({ kind: "goto", url: toRelative(withProto, s.baseOrigin) });
     await captureFrame(s, `navigated to ${withProto}`);
     return { ok: true, message: `Navigated to ${withProto}` };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "navigation failed" };
+  }
+}
+
+/** Strip the app origin so recorded URLs are relative (portable across envs). */
+function toRelative(url: string, baseOrigin: string | null): string {
+  try {
+    const u = new URL(url);
+    if (baseOrigin && u.origin === baseOrigin) {
+      return (u.pathname + u.search) || "/";
+    }
+    return u.pathname + u.search || url;
+  } catch {
+    return url;
   }
 }
 
@@ -340,8 +365,34 @@ export async function actAssert(
   try {
     if (kind === "url") {
       const current = page.url();
-      const expected = opts.value ?? "";
-      const pass = current.includes(expected);
+      const raw = opts.value ?? "";
+      const pass = current.includes(raw);
+
+      // Make the assertion portable: reduce to a path fragment (drop origin/host).
+      let expected = raw;
+      try {
+        if (/^https?:\/\//i.test(expected)) {
+          const eu = new URL(expected);
+          expected = eu.pathname + eu.search;
+        }
+      } catch {
+        /* ignore */
+      }
+      if (s.baseOrigin) {
+        expected = expected.split(s.baseOrigin).join("");
+        expected = expected
+          .split(s.baseOrigin.replace(/^https?:\/\//, ""))
+          .join("");
+      }
+      expected = expected.trim();
+      if (!expected || expected === "/") {
+        try {
+          expected = new URL(current).pathname;
+        } catch {
+          expected = "/";
+        }
+      }
+
       s.steps.push({
         kind: "expectUrl",
         value: expected,
@@ -349,8 +400,8 @@ export async function actAssert(
       });
       await captureFrame(s, `assert URL contains "${expected}"`);
       return pass
-        ? { ok: true, message: `URL contains "${expected}"` }
-        : { ok: false, error: `URL "${current}" does not contain "${expected}"` };
+        ? { ok: true, message: `URL contains "${raw}"` }
+        : { ok: false, error: `URL "${current}" does not contain "${raw}"` };
     }
 
     if (!opts.ref) return { ok: false, error: "ref required for this assertion" };

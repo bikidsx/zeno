@@ -74,12 +74,12 @@ export function BrowserView({
         <TabButton active={tab === "browser"} onClick={() => setTab("browser")}>
           <Monitor className="size-3.5" />
           Browser
-          {live && <span className="bg-cyan ml-1 size-1.5 rounded-full" />}
+          {live && <span className="bg-badge-success ml-1 size-1.5 rounded-full" />}
         </TabButton>
         <TabButton active={tab === "spec"} onClick={() => setTab("spec")}>
           <Code2 className="size-3.5" />
           Spec
-          {hasSpec && <span className="bg-cyan ml-1 size-1.5 rounded-full" />}
+          {hasSpec && <span className="bg-badge-success ml-1 size-1.5 rounded-full" />}
         </TabButton>
       </div>
 
@@ -267,7 +267,7 @@ function SpecView({
     loadList();
   }, [loadList]);
   useEffect(() => {
-    if (savedCaption.startsWith("saved ")) loadList();
+    if (/^(saved|wrote) /.test(savedCaption)) loadList();
   }, [savedCaption, loadList]);
 
   // Fetch content when a saved file is selected.
@@ -388,7 +388,7 @@ function SpecListItem({
         className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
       >
         {live ? (
-          <span className="bg-cyan size-2 shrink-0 rounded-full" />
+          <span className="bg-badge-success size-2 shrink-0 rounded-full" />
         ) : (
           <FileCode className="text-mute size-3.5 shrink-0" />
         )}

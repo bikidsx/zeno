@@ -6,73 +6,93 @@
 
 /*
  * ─────────────────────────────────────────────────────────────
- *  e2e — Geist design system (see design.md)
- *  Near-white canvas + near-black ink. One decorative flourish:
- *  the hero mesh gradient. Everything else is ink on white.
+ *
+ *  A developer tool with the soul of an art zine. Warm cream
+ *  canvas (never pure white), hot orange used as a stamp (one
+ *  per viewport), three-family typography, fully-rounded
+ *  interactive surfaces, and dark code wells that read like
+ *  printed pull-quotes.
+ *
+ *  Fonts (substitutes for the proprietary originals):
+ *    display → Bricolage Grotesque  (rb-freigeist-neue)
+ *    body/ui → Geist                (basier-square)
+ *    code    → JetBrains Mono       (jetbrains-mono)
  * ─────────────────────────────────────────────────────────────
  */
 
 :root {
-  /* Geist raw palette ---------------------------------------- */
-  --canvas: #fafafa;          /* page background (near-white sheet) */
-  --canvas-elevated: #ffffff; /* cards, inputs, buttons */
-  --hairline: #ebebeb;        /* 1px structural border */
-  --hairline-soft: #f2f2f2;   /* faint fill / inset wells */
+  /* ── Brand & accent ───────────────────────────────────────── */
+  --primary-orange: #ea2804;   /* Replicate Orange — the stamp */
+  --primary-deep: #c01f00;     /* Orange pressed */
+  --hero-glow: #ff6a3d;        /* radial mesh mid-stop */
+  --hero-pink: #f4a8a0;        /* warm pink outer wash */
+  --on-primary: #ffffff;       /* label on orange */
 
-  --ink: #171717;             /* headings, primary CTA, borders */
-  --body: #4d4d4d;            /* standard paragraph / nav */
-  --mute: #8f8f8f;            /* captions, metadata */
-  --faint: #a1a1a1;           /* placeholders, disabled */
+  /* ── Surface ──────────────────────────────────────────────── */
+  --canvas: #f9f7f3;           /* default page background (warm cream) */
+  --surface-bone: #f3f0e8;     /* inset card groups / feature bands */
+  --surface-card: #ffffff;     /* individual cards, inputs, pricing */
+  --canvas-elevated: var(--surface-card); /* legacy alias */
+  --surface-dark: #202020;     /* code wells, featured tier, walkthrough */
+  --surface-deep: #000000;     /* footer, code-tab strip */
 
-  --link: #0070f3;            /* Vercel blue — links, focus, active */
-  --link-deep: #0761d1;
-  --link-soft: #d3e5ff;
+  --hairline: rgba(32, 32, 32, 0.12);  /* 1px dividers on cream */
+  --hairline-soft: rgba(32, 32, 32, 0.06);
+  --hairline-strong: #202020;          /* button outlines, focused inputs */
+  --divider-dark: rgba(252, 252, 252, 0.16); /* dividers on dark surfaces */
 
-  --violet: #7928ca;
-  --cyan: #50e3c2;
-  --pink: #ff0080;
-  --magenta: #eb367f;
+  /* ── Text ─────────────────────────────────────────────────── */
+  --ink: #202020;              /* primary text (warmer than black) */
+  --body: #3a3a3a;             /* long-form body copy */
+  --charcoal: #575757;         /* captions, metadata, secondary nav */
+  --mute: #646464;             /* supporting text, inactive labels */
+  --ash: #8d8d8d;              /* tertiary text, placeholders */
+  --faint: var(--ash);         /* legacy alias */
+  --stone: #bbbbbb;            /* disabled fg, neutral icon outlines */
+  --on-dark: #fcfcfc;          /* primary text on dark surfaces */
+  --on-dark-mute: rgba(252, 252, 252, 0.72);
 
-  /* legacy Vercel gradient trio (mesh stops) */
-  --gradient-develop-start: #007cf0;
-  --gradient-develop-end: #00dfd8;
-  --gradient-preview-start: #7928ca;
-  --gradient-preview-end: #ff0080;
-  --gradient-ship-start: #ff4d4d;
-  --gradient-ship-end: #f9cb28;
-
-  /* Semantic ------------------------------------------------- */
-  --error: #ee0000;
-  --error-deep: #c50000;
+  /* ── Semantic ─────────────────────────────────────────────── */
+  --badge-success: #2b9a66;    /* running / deployed status pills */
+  --link: var(--primary-orange);   /* links pull into the brand accent */
+  --link-deep: var(--primary-deep);
+  --link-soft: #fbe0d8;        /* soft orange wash for link/selection fills */
+  --ring-focus: rgba(59, 130, 246, 0.5);
+  --github-dark: #24292e;
+  --error: #ea2804;
+  --error-deep: #c01f00;
   --warning: #f5a623;
 
-  /* Radius scale (design.md Shapes) -------------------------- */
-  --radius: 0.5rem;           /* 8px base; drives shadcn radius-* */
-  --radius-app: 6px;          /* nav / app buttons, inputs */
-  --radius-card: 12px;        /* feature cards, code blocks */
-  --radius-panel: 16px;       /* larger panels, pricing cards */
-  --radius-pill: 100px;       /* marketing CTA pills */
+  /* ── Radius scale (design.md Shapes) ──────────────────────── */
+  --radius-none: 0px;
+  --radius-xs: 4px;            /* code tabs, inline tags */
+  --radius-sm-r: 6px;          /* mid-radius callouts, chips */
+  --radius-card: 10px;         /* model cards, collection tiles, code wells */
+  --radius-panel: 16px;        /* pricing tiers, larger feature cards */
+  --radius-pill: 9999px;       /* buttons, inputs, badges, avatars */
+  --radius: 10px;              /* base → drives shadcn radius-* (cards) */
 
-  /* ── shadcn/ui token contract → mapped to Geist ──────────── */
+  /* ── shadcn/ui token contract → mapped to Replicate ───────── */
   --background: var(--canvas);
   --foreground: var(--ink);
 
-  --card: var(--canvas-elevated);
+  --card: var(--surface-card);
   --card-foreground: var(--ink);
 
-  --popover: var(--canvas-elevated);
+  --popover: var(--surface-card);
   --popover-foreground: var(--ink);
 
-  --primary: var(--ink);
-  --primary-foreground: #ffffff;
+  /* Orange is the primary — used sparingly as a stamp. */
+  --primary: var(--primary-orange);
+  --primary-foreground: var(--on-primary);
 
-  --secondary: var(--hairline-soft);
+  --secondary: var(--surface-bone);
   --secondary-foreground: var(--ink);
 
-  --muted: var(--hairline-soft);
-  --muted-foreground: #737373;
+  --muted: var(--surface-bone);
+  --muted-foreground: var(--mute);
 
-  --accent: var(--hairline-soft);
+  --accent: var(--surface-bone);
   --accent-foreground: var(--ink);
 
   --destructive: var(--error);
@@ -80,50 +100,51 @@
 
   --border: var(--hairline);
   --input: var(--hairline);
-  --ring: var(--link);
+  --ring: var(--ring-focus);
 
-  /* charts (kept in-palette; used rarely) */
-  --chart-1: var(--gradient-develop-start);
-  --chart-2: var(--gradient-develop-end);
-  --chart-3: var(--violet);
-  --chart-4: var(--pink);
-  --chart-5: var(--warning);
+  /* charts (kept in-palette) */
+  --chart-1: var(--primary-orange);
+  --chart-2: var(--hero-glow);
+  --chart-3: var(--hero-pink);
+  --chart-4: var(--badge-success);
+  --chart-5: var(--surface-dark);
 
   /* sidebar tokens (some shadcn components reference these) */
   --sidebar: var(--canvas);
   --sidebar-foreground: var(--body);
-  --sidebar-primary: var(--ink);
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: var(--hairline-soft);
+  --sidebar-primary: var(--surface-dark);
+  --sidebar-primary-foreground: var(--on-dark);
+  --sidebar-accent: var(--surface-bone);
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: var(--hairline);
-  --sidebar-ring: var(--link);
+  --sidebar-ring: var(--ring-focus);
 }
 
-/* Dark variant — kept minimal; the product is light-first (Geist). */
+/* Dark variant — the product is cream-first; dark maps onto the
+   surface-dark / surface-deep code-story palette. */
 .dark {
-  --background: #0a0a0a;
-  --foreground: #ededed;
-  --card: #171717;
-  --card-foreground: #ededed;
-  --popover: #171717;
-  --popover-foreground: #ededed;
-  --primary: #ededed;
-  --primary-foreground: #0a0a0a;
-  --secondary: #1f1f1f;
-  --secondary-foreground: #ededed;
-  --muted: #1f1f1f;
-  --muted-foreground: #a1a1a1;
-  --accent: #1f1f1f;
-  --accent-foreground: #ededed;
-  --destructive: #ff4d4d;
+  --background: var(--surface-dark);
+  --foreground: var(--on-dark);
+  --card: #2a2a2a;
+  --card-foreground: var(--on-dark);
+  --popover: #2a2a2a;
+  --popover-foreground: var(--on-dark);
+  --primary: var(--primary-orange);
+  --primary-foreground: var(--on-primary);
+  --secondary: #2f2f2f;
+  --secondary-foreground: var(--on-dark);
+  --muted: #2f2f2f;
+  --muted-foreground: var(--on-dark-mute);
+  --accent: #2f2f2f;
+  --accent-foreground: var(--on-dark);
+  --destructive: #ff6a3d;
   --destructive-foreground: #0a0a0a;
-  --border: #2a2a2a;
-  --input: #2a2a2a;
-  --ring: #3b82f6;
-  --sidebar: #0a0a0a;
-  --sidebar-foreground: #a1a1a1;
-  --sidebar-border: #2a2a2a;
+  --border: var(--divider-dark);
+  --input: var(--divider-dark);
+  --ring: var(--ring-focus);
+  --sidebar: var(--surface-deep);
+  --sidebar-foreground: var(--on-dark-mute);
+  --sidebar-border: var(--divider-dark);
 }
 
 /* ── Tailwind theme wiring ─────────────────────────────────── */
@@ -162,33 +183,51 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Geist named colors — usable as bg-canvas, text-ink, border-hairline… */
+  /* Replicate named colors — usable as bg-canvas, text-ink, text-primary-orange… */
   --color-canvas: var(--canvas);
   --color-canvas-elevated: var(--canvas-elevated);
+  --color-surface-bone: var(--surface-bone);
+  --color-surface-card: var(--surface-card);
+  --color-surface-dark: var(--surface-dark);
+  --color-surface-deep: var(--surface-deep);
   --color-hairline: var(--hairline);
   --color-hairline-soft: var(--hairline-soft);
+  --color-hairline-strong: var(--hairline-strong);
+  --color-divider-dark: var(--divider-dark);
+
+  --color-primary-orange: var(--primary-orange);
+  --color-primary-deep: var(--primary-deep);
+  --color-hero-glow: var(--hero-glow);
+  --color-hero-pink: var(--hero-pink);
+  --color-on-primary: var(--on-primary);
+
   --color-ink: var(--ink);
   --color-body: var(--body);
+  --color-charcoal: var(--charcoal);
   --color-mute: var(--mute);
+  --color-ash: var(--ash);
   --color-faint: var(--faint);
+  --color-stone: var(--stone);
+  --color-on-dark: var(--on-dark);
+  --color-on-dark-mute: var(--on-dark-mute);
+
+  --color-badge-success: var(--badge-success);
   --color-link: var(--link);
   --color-link-deep: var(--link-deep);
   --color-link-soft: var(--link-soft);
-  --color-violet: var(--violet);
-  --color-cyan: var(--cyan);
-  --color-pink: var(--pink);
-  --color-magenta: var(--magenta);
 
-  /* fonts (Geist, loaded in layout.tsx via next/font) */
+  /* fonts (loaded in layout.tsx via next/font) */
+  --font-display: var(--font-bricolage);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: var(--font-jetbrains-mono);
 
   /* radius scale */
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --radius-app: var(--radius-app);
+  --radius-none: 0px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
   --radius-card: var(--radius-card);
   --radius-panel: var(--radius-panel);
   --radius-pill: var(--radius-pill);
@@ -213,47 +252,218 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Display headings carry tight negative tracking (design.md) */
+  /*
+   * Display headings use the grotesque, pack tight (lineHeight 1.0),
+   * and tighten tracking as they scale up (design.md Typography).
+   * Substitute fonts render looser by default, so we clamp explicitly.
+   */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), var(--font-sans), sans-serif;
+    font-weight: 700;
+    line-height: 1;
+  }
   h1 {
-    font-weight: 600;
-    letter-spacing: -0.05em;
+    letter-spacing: -0.03em;
   }
   h2 {
-    font-weight: 600;
-    letter-spacing: -0.04em;
+    letter-spacing: -0.025em;
   }
   h3 {
     font-weight: 600;
     letter-spacing: -0.02em;
+    line-height: 1.1;
   }
 }
 
-/* ── Geist utilities ───────────────────────────────────────── */
+/* ── Replicate utilities ───────────────────────────────────── */
 @layer components {
-  /* Uppercase Geist Mono section eyebrow (spec-sheet label) */
+  /* Display type helper — grotesque, tight stack, negative tracking. */
+  .font-display {
+    font-family: var(--font-display), var(--font-sans), sans-serif;
+  }
+
+  /* Hero display sizes (design.md typography.display-*) */
+  .display-xxl {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 700;
+    font-size: clamp(48px, 9vw, 128px);
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .display-xl {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 700;
+    font-size: clamp(40px, 6vw, 72px);
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .display-lg {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 700;
+    font-size: clamp(32px, 4vw, 48px);
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .display-md {
+    font-family: var(--font-display), sans-serif;
+    font-weight: 600;
+    font-size: 30px;
+    line-height: 1.2;
+    letter-spacing: -0.5px;
+  }
+
+  /* Uppercase JetBrains Mono section eyebrow (spec-sheet label). */
   .eyebrow {
     font-family: var(--font-mono), ui-monospace, monospace;
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--color-mute);
+    color: var(--color-charcoal);
   }
 
-  /* The one decorative flourish: hero mesh gradient (develop→preview→ship) */
+  /*
+   * Home-hero atmospheric mesh: orange core → hero-glow mid →
+   * hero-pink outer wash, fading into cream. Home hero only.
+   */
   .mesh-gradient {
     background-color: var(--color-canvas);
     background-image:
-      radial-gradient(at 15% 20%, color-mix(in oklch, var(--gradient-develop-start) 55%, transparent) 0px, transparent 55%),
-      radial-gradient(at 80% 10%, color-mix(in oklch, var(--gradient-develop-end) 45%, transparent) 0px, transparent 50%),
-      radial-gradient(at 70% 60%, color-mix(in oklch, var(--gradient-preview-start) 45%, transparent) 0px, transparent 55%),
-      radial-gradient(at 25% 75%, color-mix(in oklch, var(--gradient-preview-end) 40%, transparent) 0px, transparent 50%),
-      radial-gradient(at 90% 85%, color-mix(in oklch, var(--gradient-ship-end) 45%, transparent) 0px, transparent 55%);
+      radial-gradient(at 50% 15%, var(--color-primary-orange) 0px, transparent 55%),
+      radial-gradient(at 20% 30%, color-mix(in oklch, var(--color-hero-glow) 90%, transparent) 0px, transparent 55%),
+      radial-gradient(at 80% 25%, color-mix(in oklch, var(--color-hero-glow) 80%, transparent) 0px, transparent 50%),
+      radial-gradient(at 50% 90%, color-mix(in oklch, var(--color-hero-pink) 85%, transparent) 0px, transparent 60%);
   }
 
-  /* Marketing CTA pill (design.md button-primary) */
+  /* Dark code-story band background (the "how it works" surface). */
+  .code-band {
+    background-color: var(--color-surface-dark);
+    color: var(--color-on-dark);
+  }
+
+  /* Marketing CTA pill (design.md button-primary). */
   .btn-pill {
     border-radius: var(--radius-pill);
   }
+
+  /*
+   * ── Futuristic energy layer ───────────────────────────────
+   * Brand-orange "energy" motifs on the cream canvas: glowing
+   * orbs, pulsing rings, an animated gradient hairline, and a
+   * focus-glow for the prompt. Kept subtle + performant.
+   */
+
+  /* Central glow orb — radial orange→pink core that softly breathes. */
+  .energy-orb {
+    background:
+      radial-gradient(circle at 50% 45%,
+        var(--color-primary-orange) 0%,
+        var(--color-hero-glow) 38%,
+        color-mix(in oklch, var(--color-hero-pink) 70%, transparent) 66%,
+        transparent 78%);
+    filter: blur(0.5px);
+    animation: energy-breathe 4.5s ease-in-out infinite;
+  }
+
+  /* Concentric expanding rings behind the orb. */
+  .energy-ring {
+    border: 1.5px solid color-mix(in oklch, var(--color-primary-orange) 40%, transparent);
+    animation: energy-ripple 3.6s ease-out infinite;
+  }
+
+  /* Small live status dot (nav "working" state). */
+  .energy-dot {
+    background: var(--color-primary-orange);
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-primary-orange) 60%, transparent);
+    animation: energy-ping 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  /* Animated orange→pink gradient hairline (header underglow). */
+  .energy-line {
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklch, var(--color-primary-orange) 70%, transparent),
+      var(--color-hero-glow),
+      color-mix(in oklch, var(--color-primary-orange) 70%, transparent),
+      transparent
+    );
+    background-size: 200% 100%;
+    animation: energy-sweep 3.5s linear infinite;
+  }
+
+  /* Prompt-input focus glow + soft gradient aura. */
+  .energy-input {
+    transition: box-shadow 0.25s ease, border-color 0.25s ease;
+  }
+  .energy-input:focus-within {
+    border-color: color-mix(in oklch, var(--color-primary-orange) 55%, transparent);
+    box-shadow:
+      0 0 0 3px color-mix(in oklch, var(--color-primary-orange) 14%, transparent),
+      0 8px 30px color-mix(in oklch, var(--color-primary-orange) 12%, transparent);
+  }
+
+  /* Suggestion / action tile with an orange energy sweep on hover. */
+  .energy-tile {
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .energy-tile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      120deg,
+      transparent 30%,
+      color-mix(in oklch, var(--color-hero-glow) 22%, transparent) 50%,
+      transparent 70%
+    );
+    transform: translateX(-120%);
+    transition: transform 0.6s ease;
+    pointer-events: none;
+  }
+  .energy-tile:hover {
+    transform: translateY(-1px);
+    border-color: color-mix(in oklch, var(--color-primary-orange) 45%, transparent);
+    box-shadow: 0 8px 24px color-mix(in oklch, var(--color-primary-orange) 12%, transparent);
+  }
+  .energy-tile:hover::before {
+    transform: translateX(120%);
+  }
+
+  /* Glowing send button — orange energy that lifts on hover. */
+  .energy-send {
+    box-shadow: 0 4px 16px color-mix(in oklch, var(--color-primary-orange) 34%, transparent);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  }
+  .energy-send:hover {
+    transform: translateY(-1px) scale(1.05);
+    box-shadow: 0 6px 22px color-mix(in oklch, var(--color-primary-orange) 52%, transparent);
+  }
 }
+
+@keyframes energy-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes energy-ripple {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+
+@keyframes energy-ping {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--color-primary-orange) 60%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes energy-sweep {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+

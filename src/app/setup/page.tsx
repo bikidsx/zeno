@@ -436,7 +436,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           className="text-body hover:text-ink inline-flex items-center gap-2 text-sm transition-colors"
         >
           <ArrowLeft className="size-4" />
-          <span className="text-ink font-semibold tracking-[-0.04em]">e2e</span>
+          <span className="font-display text-ink font-bold tracking-[-0.03em]">Zeno</span>
         </Link>
       </header>
       <main className="mx-auto max-w-2xl px-6 py-10">{children}</main>

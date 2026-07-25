@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { NextResponse } from "next/server";
-import { getProject, projectDir, workspaceDir } from "@/lib/projects";
+import { getProject } from "@/lib/projects-db";
+import { ensureProjectScaffold, projectDir, workspaceDir } from "@/lib/projects";
+import { getSessionUser } from "@/lib/session-user";
 
 // Spawns the Playwright test runner (arbitrary TS execution) → Node.js runtime.
 export const runtime = "nodejs";
@@ -69,10 +71,13 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const project = await getProject(id);
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const project = await getProject(user.id, id);
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
   }
+  await ensureProjectScaffold(project.id, project.name, project.baseUrl);
 
   const bin = path.join(
     workspaceDir(),

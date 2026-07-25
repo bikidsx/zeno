@@ -1,6 +1,8 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { db } from "@/db/client";
+import { providerKeys, userSettings } from "@/db/schema";
+import { decryptSecret, encryptSecret, maskSecret } from "@/lib/crypto";
 import {
   PROVIDER_CATALOG,
   PROVIDER_IDS,
@@ -9,94 +11,50 @@ import {
 } from "@/lib/ai/registry";
 
 /**
- * Local configuration persistence (see plan.md §5).
- *
- * Secrets live in a gitignored file under the data dir. Keys may also come from
- * the environment; env keys take precedence as a fallback when nothing is stored.
- * The client never receives raw keys — only masked previews and presence flags.
+ * Per-user model provider configuration, stored in Postgres.
+ * API keys are encrypted at rest (AES-256-GCM); environment variables act as a
+ * shared fallback when a user hasn't stored their own key. The client never
+ * receives raw keys — only masked previews and presence flags.
  */
 
-const providerConfigSchema = z.object({
-  apiKey: z.string().optional(),
-  baseURL: z.string().optional(),
-  defaultModel: z.string().optional(),
-});
+type ProviderRow = typeof providerKeys.$inferSelect;
 
-const configSchema = z.object({
-  activeProvider: z.enum(["openai", "google"]).nullable().optional(),
-  activeModel: z.string().nullable().optional(),
-  providers: z
-    .object({
-      openai: providerConfigSchema.optional(),
-      google: providerConfigSchema.optional(),
-    })
-    .default({}),
-});
-
-export type ProviderConfig = z.infer<typeof providerConfigSchema>;
-export type StoredConfig = z.infer<typeof configSchema>;
-
-const EMPTY_CONFIG: StoredConfig = { providers: {} };
-
-function dataDir(): string {
-  return process.env.E2E_DATA_DIR || path.join(process.cwd(), ".e2e");
+async function providerRows(userId: string): Promise<ProviderRow[]> {
+  return db.select().from(providerKeys).where(eq(providerKeys.userId, userId));
 }
 
-function configPath(): string {
-  return path.join(dataDir(), "config.local.json");
+function rowFor(
+  rows: ProviderRow[],
+  provider: ProviderId
+): ProviderRow | undefined {
+  return rows.find((r) => r.provider === provider);
 }
 
-export async function readConfig(): Promise<StoredConfig> {
-  try {
-    const raw = await fs.readFile(configPath(), "utf8");
-    const parsed = configSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : EMPTY_CONFIG;
-  } catch {
-    // File missing / unreadable → treat as empty config.
-    return EMPTY_CONFIG;
-  }
-}
-
-export async function writeConfig(config: StoredConfig): Promise<void> {
-  const validated = configSchema.parse(config);
-  await fs.mkdir(dataDir(), { recursive: true });
-  await fs.writeFile(
-    configPath(),
-    JSON.stringify(validated, null, 2) + "\n",
-    { encoding: "utf8", mode: 0o600 }
-  );
-}
-
-/** Stored key first, then env-var fallback. */
+/** Stored (decrypted) key first, then env-var fallback. */
 export function effectiveApiKey(
-  providerId: ProviderId,
-  config: StoredConfig
+  provider: ProviderId,
+  rows: ProviderRow[]
 ): { key: string; source: "stored" | "env" | "none" } {
-  const stored = config.providers?.[providerId]?.apiKey?.trim();
-  if (stored) return { key: stored, source: "stored" };
-  const env = process.env[PROVIDER_CATALOG[providerId].apiKeyEnvVar]?.trim();
+  const row = rowFor(rows, provider);
+  if (row?.encryptedKey) {
+    try {
+      return { key: decryptSecret(row.encryptedKey), source: "stored" };
+    } catch {
+      /* fall through to env */
+    }
+  }
+  const env = process.env[PROVIDER_CATALOG[provider].apiKeyEnvVar]?.trim();
   if (env) return { key: env, source: "env" };
   return { key: "", source: "none" };
 }
 
-export function maskKey(key: string): string {
-  if (!key) return "";
-  if (key.length <= 8) return "•".repeat(key.length);
-  return `${key.slice(0, 3)}…${key.slice(-4)}`;
-}
-
-/** A provider's chosen model: explicit default, else catalog default. */
-function providerModel(providerId: ProviderId, config: StoredConfig): string {
+function providerModel(provider: ProviderId, rows: ProviderRow[]): string {
   return (
-    config.providers?.[providerId]?.defaultModel?.trim() ||
-    PROVIDER_CATALOG[providerId].defaultModel
+    rowFor(rows, provider)?.defaultModel?.trim() ||
+    PROVIDER_CATALOG[provider].defaultModel
   );
 }
 
-/**
- * Client-safe view of config — no raw keys. Includes the catalog so the UI can
- * render provider/model options without a second request.
- */
 export type ClientProviderState = {
   id: ProviderId;
   hasStoredKey: boolean;
@@ -107,69 +65,77 @@ export type ClientProviderState = {
   defaultModel: string;
 };
 
-export async function getClientConfig() {
-  const config = await readConfig();
+export async function getClientConfig(userId: string) {
+  const rows = await providerRows(userId);
+  const settings = (
+    await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1)
+  )[0];
 
   const providers = PROVIDER_IDS.map<ClientProviderState>((id) => {
-    const stored = config.providers?.[id];
-    const { key, source } = effectiveApiKey(id, config);
+    const row = rowFor(rows, id);
+    const { key, source } = effectiveApiKey(id, rows);
     return {
       id,
-      hasStoredKey: Boolean(stored?.apiKey?.trim()),
-      hasEnvKey: Boolean(
-        process.env[PROVIDER_CATALOG[id].apiKeyEnvVar]?.trim()
-      ),
-      maskedKey: source === "none" ? "" : maskKey(key),
+      hasStoredKey: Boolean(row?.encryptedKey),
+      hasEnvKey: Boolean(process.env[PROVIDER_CATALOG[id].apiKeyEnvVar]?.trim()),
+      maskedKey: source === "none" ? "" : maskSecret(key),
       keySource: source,
-      baseURL: stored?.baseURL ?? "",
-      defaultModel: providerModel(id, config),
+      baseURL: row?.baseUrl ?? "",
+      defaultModel: providerModel(id, rows),
     };
   });
 
-  // Pick a sensible active provider: stored choice, else first with a key.
   const activeProvider =
-    config.activeProvider ??
+    (settings?.activeProvider as ProviderId | null) ??
     providers.find((p) => p.keySource !== "none")?.id ??
     null;
   const activeModel =
-    config.activeModel ??
-    (activeProvider ? providerModel(activeProvider, config) : null);
+    settings?.activeModel ??
+    (activeProvider ? providerModel(activeProvider, rows) : null);
 
   return { activeProvider, activeModel, providers };
 }
 
-/**
- * Resolve which provider/model/key the agent should use right now.
- * Returns null when no usable key is configured.
- */
-export async function getActiveModelConfig(): Promise<ResolvedModelConfig | null> {
-  const config = await readConfig();
+/** Resolve which provider/model/key the agent should use for this user. */
+export async function getActiveModelConfig(
+  userId: string
+): Promise<ResolvedModelConfig | null> {
+  const rows = await providerRows(userId);
+  const settings = (
+    await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1)
+  )[0];
+  const active = settings?.activeProvider as ProviderId | null;
 
-  const candidateOrder: ProviderId[] = [];
-  if (config.activeProvider) candidateOrder.push(config.activeProvider);
-  for (const id of PROVIDER_IDS) {
-    if (!candidateOrder.includes(id)) candidateOrder.push(id);
-  }
+  const order: ProviderId[] = [];
+  if (active) order.push(active);
+  for (const id of PROVIDER_IDS) if (!order.includes(id)) order.push(id);
 
-  for (const provider of candidateOrder) {
-    const { key } = effectiveApiKey(provider, config);
+  for (const provider of order) {
+    const { key } = effectiveApiKey(provider, rows);
     if (!key) continue;
     const modelId =
-      (provider === config.activeProvider && config.activeModel?.trim()) ||
-      providerModel(provider, config);
-    const baseURL = config.providers?.[provider]?.baseURL?.trim();
+      (provider === active && settings?.activeModel?.trim()) ||
+      providerModel(provider, rows);
+    const baseURL = rowFor(rows, provider)?.baseUrl?.trim();
     return { provider, modelId, apiKey: key, ...(baseURL ? { baseURL } : {}) };
   }
-
   return null;
 }
 
-/**
- * Input shape accepted from the client when saving. For each provider, `apiKey`:
- *   - `undefined` → leave existing key untouched
- *   - `""`        → clear the stored key
- *   - value       → set/replace the stored key
- */
+const providerConfigSchema = z.object({
+  apiKey: z.string().optional(),
+  baseURL: z.string().optional(),
+  defaultModel: z.string().optional(),
+});
+
 export const saveConfigInputSchema = z.object({
   activeProvider: z.enum(["openai", "google"]).nullable().optional(),
   activeModel: z.string().nullable().optional(),
@@ -182,42 +148,85 @@ export const saveConfigInputSchema = z.object({
 });
 export type SaveConfigInput = z.infer<typeof saveConfigInputSchema>;
 
-export async function saveConfig(input: SaveConfigInput): Promise<void> {
-  const current = await readConfig();
-  const next: StoredConfig = {
-    activeProvider:
-      input.activeProvider !== undefined
-        ? input.activeProvider
-        : current.activeProvider,
-    activeModel:
-      input.activeModel !== undefined ? input.activeModel : current.activeModel,
-    providers: { ...current.providers },
-  };
+export async function saveConfig(
+  userId: string,
+  input: SaveConfigInput
+): Promise<void> {
+  const rows = await providerRows(userId);
 
-  for (const id of PROVIDER_IDS) {
-    const incoming = input.providers?.[id];
+  for (const provider of PROVIDER_IDS) {
+    const incoming = input.providers?.[provider];
     if (!incoming) continue;
-    const existing = current.providers?.[id] ?? {};
-    const merged: ProviderConfig = { ...existing };
+    const existing = rowFor(rows, provider);
 
+    // Resolve the key: undefined keeps existing, "" clears, value sets.
+    let encryptedKey: string | null =
+      existing?.encryptedKey ?? null;
     if (incoming.apiKey !== undefined) {
       const trimmed = incoming.apiKey.trim();
-      if (trimmed) merged.apiKey = trimmed;
-      else delete merged.apiKey;
-    }
-    if (incoming.baseURL !== undefined) {
-      const trimmed = incoming.baseURL.trim();
-      if (trimmed) merged.baseURL = trimmed;
-      else delete merged.baseURL;
-    }
-    if (incoming.defaultModel !== undefined) {
-      const trimmed = incoming.defaultModel.trim();
-      if (trimmed) merged.defaultModel = trimmed;
-      else delete merged.defaultModel;
+      encryptedKey = trimmed ? encryptSecret(trimmed) : null;
     }
 
-    next.providers[id] = merged;
+    const baseUrl =
+      incoming.baseURL !== undefined
+        ? incoming.baseURL.trim() || null
+        : existing?.baseUrl ?? null;
+    const defaultModel =
+      incoming.defaultModel !== undefined
+        ? incoming.defaultModel.trim() || null
+        : existing?.defaultModel ?? null;
+
+    // No key and nothing else meaningful → remove the row.
+    if (!encryptedKey && !baseUrl && !defaultModel) {
+      if (existing) {
+        await db
+          .delete(providerKeys)
+          .where(
+            and(
+              eq(providerKeys.userId, userId),
+              eq(providerKeys.provider, provider)
+            )
+          );
+      }
+      continue;
+    }
+
+    await db
+      .insert(providerKeys)
+      .values({
+        userId,
+        provider,
+        encryptedKey: encryptedKey ?? "",
+        baseUrl,
+        defaultModel,
+      })
+      .onConflictDoUpdate({
+        target: [providerKeys.userId, providerKeys.provider],
+        set: {
+          encryptedKey: encryptedKey ?? "",
+          baseUrl,
+          defaultModel,
+          updatedAt: new Date(),
+        },
+      });
   }
 
-  await writeConfig(next);
+  // Active provider/model.
+  if (input.activeProvider !== undefined || input.activeModel !== undefined) {
+    await db
+      .insert(userSettings)
+      .values({
+        userId,
+        activeProvider: input.activeProvider ?? null,
+        activeModel: input.activeModel ?? null,
+      })
+      .onConflictDoUpdate({
+        target: userSettings.userId,
+        set: {
+          activeProvider: input.activeProvider ?? null,
+          activeModel: input.activeModel ?? null,
+          updatedAt: new Date(),
+        },
+      });
+  }
 }

@@ -12,14 +12,25 @@ import {
   setLastSpec,
 } from "@/lib/browser/session";
 import { generateSpec } from "@/lib/agent/spec";
-import { writeSpecFile } from "@/lib/projects";
+import { slugify, writeSpecFile } from "@/lib/projects";
+import { writeSpecToSandbox } from "@/lib/sandbox/orchestrator";
 
 /**
  * Agent tools bound to a specific authoring session + project (see plan.md §7).
  * Each browser tool drives the live page and records a step; `writeSpec` compiles
- * the recorded steps into a Playwright file saved under the project.
+ * the recorded steps into a Playwright file.
+ *
+ * `specTarget` decides where the spec lands:
+ *  - "fs": local filesystem scaffold (URL projects)
+ *  - "sandbox": into the cloned repo's test dir (repo-connected projects)
  */
-export function createTools(sessionId: string, projectId: string) {
+export function createTools(
+  sessionId: string,
+  projectId: string,
+  opts: { specTarget?: "fs" | "sandbox"; testDir?: string } = {}
+) {
+  const specTarget = opts.specTarget ?? "fs";
+  const testDir = opts.testDir || "tests";
   return {
     navigate: tool({
       description:
@@ -63,14 +74,14 @@ export function createTools(sessionId: string, projectId: string) {
 
     assert: tool({
       description:
-        "Record and check an assertion. kind='visible' or 'text' need a ref; kind='url' needs value (a substring the URL must contain). kind='text' also needs value (expected text).",
+        "Record and check an assertion. kind='visible' or 'text' need a ref; kind='text' also needs value (expected text). kind='url' needs value = a PATH fragment the URL should contain, e.g. '/dashboard' or '/orders' — NOT the full URL or host (specs run against different origins in CI).",
       inputSchema: z.object({
         kind: z.enum(["visible", "text", "url"]),
         ref: z.string().optional().describe("Required for kind 'visible' and 'text'."),
         value: z
           .string()
           .optional()
-          .describe("Expected text (kind 'text') or URL substring (kind 'url')."),
+          .describe("Expected text (kind 'text') or URL path fragment like '/dashboard' (kind 'url')."),
       }),
       execute: async ({ kind, ref, value }) =>
         actAssert(sessionId, kind, { ref, value }),
@@ -108,6 +119,20 @@ export function createTools(sessionId: string, projectId: string) {
           };
         }
         const code = generateSpec(title, steps);
+
+        if (specTarget === "sandbox") {
+          const stem = slugify(title.replace(/\.spec\.ts$/i, "")) || "test";
+          const rel = `${testDir}/${stem}.spec.ts`;
+          const res = await writeSpecToSandbox(projectId, rel, code);
+          setLastSpec(sessionId, code);
+          resetSteps(sessionId);
+          await captureNow(sessionId, `wrote ${rel}`);
+          if (res.exitCode !== 0) {
+            return { ok: false, error: res.stderr.slice(0, 300) || "write failed" };
+          }
+          return { ok: true, fileName: rel, code, stepCount: steps.length, sandbox: true };
+        }
+
         const { fileName, path } = await writeSpecFile(projectId, title, code);
         setLastSpec(sessionId, code);
         resetSteps(sessionId);

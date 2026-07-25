@@ -5,24 +5,31 @@ import {
   saveConfig,
   saveConfigInputSchema,
 } from "@/lib/config";
+import { getSessionUser } from "@/lib/session-user";
 
-// Reads/writes local files → must run in the Node.js runtime.
+// Reads/writes the DB → Node.js runtime.
 export const runtime = "nodejs";
 
 export async function GET() {
-  const config = await getClientConfig();
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const config = await getClientConfig(user.id);
   return NextResponse.json({ catalog: PROVIDER_CATALOG, ...config });
 }
 
 export async function POST(request: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON body." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
   const parsed = saveConfigInputSchema.safeParse(body);
@@ -33,7 +40,7 @@ export async function POST(request: Request) {
     );
   }
 
-  await saveConfig(parsed.data);
-  const config = await getClientConfig();
+  await saveConfig(user.id, parsed.data);
+  const config = await getClientConfig(user.id);
   return NextResponse.json({ ok: true, catalog: PROVIDER_CATALOG, ...config });
 }

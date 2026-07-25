@@ -1,27 +1,14 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { z } from "zod";
 
 /**
- * Filesystem-first project layer (see plan.md §6).
+ * Filesystem spec storage, keyed by DB project id.
  *
- * Each project is a real Playwright project on disk:
- *   projects/<id>/
- *     e2e.project.json     ← metadata (committed)
- *     playwright.config.ts  ← committed
- *     tests/*.spec.ts       ← AI-generated, human-editable, committed
- *
- * Specs are ordinary Playwright files → git sync is just git, and users can run
- * them in their own CI. No proprietary format.
+ * The project *registry* (name, owner, repo link) lives in Postgres — see
+ * `projects-db.ts`. This module manages the on-disk, runnable Playwright project
+ * for each project id: `projects/<id>/{playwright.config.ts, tests/*.spec.ts,...}`.
+ * Specs stay ordinary Playwright files (git-syncable, editable, CI-runnable).
  */
-
-export const projectMetaSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  baseUrl: z.string().default(""),
-  createdAt: z.string(),
-});
-export type ProjectMeta = z.infer<typeof projectMetaSchema>;
 
 export function workspaceDir(): string {
   return process.env.E2E_WORKSPACE || process.cwd();
@@ -37,6 +24,11 @@ export function projectDir(id: string): string {
 
 export function testsDir(id: string): string {
   return path.join(projectDir(id), "tests");
+}
+
+/** Remove the on-disk Playwright scaffold for a project (recursive, best-effort). */
+export async function deleteProjectFiles(id: string): Promise<void> {
+  await fs.rm(projectDir(id), { recursive: true, force: true });
 }
 
 export function slugify(name: string): string {
@@ -158,119 +150,53 @@ async function pathExists(p: string): Promise<boolean> {
   }
 }
 
-export async function listProjects(): Promise<ProjectMeta[]> {
-  const root = projectsRoot();
-  if (!(await pathExists(root))) return [];
-  const entries = await fs.readdir(root, { withFileTypes: true });
-  const projects: ProjectMeta[] = [];
-  for (const entry of entries) {
-    if (!entry.isDirectory()) continue;
-    const meta = await getProject(entry.name);
-    if (meta) projects.push(meta);
-  }
-  projects.sort((a, b) => a.name.localeCompare(b.name));
-  return projects;
-}
-
-export async function getProject(id: string): Promise<ProjectMeta | null> {
-  try {
-    const raw = await fs.readFile(
-      path.join(projectDir(id), "e2e.project.json"),
-      "utf8"
-    );
-    const parsed = projectMetaSchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function createProject(input: {
-  name: string;
-  baseUrl?: string;
-}): Promise<ProjectMeta> {
-  const base = slugify(input.name);
-  // Ensure a unique id.
-  let id = base;
-  let n = 2;
-  while (await pathExists(projectDir(id))) {
-    id = `${base}-${n++}`;
-  }
-
-  const meta: ProjectMeta = {
-    id,
-    name: input.name.trim() || id,
-    baseUrl: input.baseUrl?.trim() ?? "",
-    createdAt: new Date().toISOString(),
-  };
-
+/**
+ * Ensure the on-disk, runnable Playwright project exists for a project id
+ * (idempotent). Called when a project is created or opened. Does not overwrite
+ * existing specs; refreshes config/readme to keep baseURL in sync.
+ */
+export async function ensureProjectScaffold(
+  id: string,
+  name: string,
+  baseUrl: string
+): Promise<void> {
   await fs.mkdir(testsDir(id), { recursive: true });
   await fs.writeFile(
-    path.join(projectDir(id), "e2e.project.json"),
-    JSON.stringify(meta, null, 2) + "\n",
-    "utf8"
-  );
-  await fs.writeFile(
     path.join(projectDir(id), "playwright.config.ts"),
-    playwrightConfig(meta.baseUrl),
+    playwrightConfig(baseUrl),
     "utf8"
   );
-  // A proper, standalone, git-syncable Playwright project.
-  await fs.writeFile(
-    path.join(projectDir(id), "package.json"),
-    packageJson(id),
-    "utf8"
-  );
-  await fs.writeFile(
-    path.join(projectDir(id), "tsconfig.json"),
-    projectTsConfig(),
-    "utf8"
-  );
-  await fs.writeFile(
-    path.join(projectDir(id), "README.md"),
-    projectReadme(meta.name),
-    "utf8"
-  );
-  await fs.writeFile(
-    path.join(projectDir(id), ".gitignore"),
-    projectGitignore(),
-    "utf8"
-  );
-  // Keep the tests dir tracked even before any spec exists.
-  await fs.writeFile(path.join(testsDir(id), ".gitkeep"), "", "utf8");
-  return meta;
-}
-
-export async function updateProject(
-  id: string,
-  patch: Partial<Pick<ProjectMeta, "name" | "baseUrl">>
-): Promise<ProjectMeta | null> {
-  const meta = await getProject(id);
-  if (!meta) return null;
-  const next: ProjectMeta = {
-    ...meta,
-    name: patch.name?.trim() || meta.name,
-    baseUrl: patch.baseUrl !== undefined ? patch.baseUrl.trim() : meta.baseUrl,
-  };
-  await fs.writeFile(
-    path.join(projectDir(id), "e2e.project.json"),
-    JSON.stringify(next, null, 2) + "\n",
-    "utf8"
-  );
-  // Keep the Playwright config's baseURL in sync.
-  await fs.writeFile(
-    path.join(projectDir(id), "playwright.config.ts"),
-    playwrightConfig(next.baseUrl),
-    "utf8"
-  );
-  return next;
-}
-
-/** Auto-create a starter project so the app is usable on first run. */
-export async function ensureDefaultProject(): Promise<ProjectMeta> {
-  const existing = await listProjects();
-  if (existing.length > 0) return existing[0];
-  return createProject({ name: "Default", baseUrl: "" });
+  if (!(await pathExists(path.join(projectDir(id), "package.json")))) {
+    await fs.writeFile(
+      path.join(projectDir(id), "package.json"),
+      packageJson(id),
+      "utf8"
+    );
+  }
+  if (!(await pathExists(path.join(projectDir(id), "tsconfig.json")))) {
+    await fs.writeFile(
+      path.join(projectDir(id), "tsconfig.json"),
+      projectTsConfig(),
+      "utf8"
+    );
+  }
+  if (!(await pathExists(path.join(projectDir(id), "README.md")))) {
+    await fs.writeFile(
+      path.join(projectDir(id), "README.md"),
+      projectReadme(name),
+      "utf8"
+    );
+  }
+  if (!(await pathExists(path.join(projectDir(id), ".gitignore")))) {
+    await fs.writeFile(
+      path.join(projectDir(id), ".gitignore"),
+      projectGitignore(),
+      "utf8"
+    );
+  }
+  if (!(await pathExists(path.join(testsDir(id), ".gitkeep")))) {
+    await fs.writeFile(path.join(testsDir(id), ".gitkeep"), "", "utf8");
+  }
 }
 
 export type SpecFile = { name: string; path: string; size: number };

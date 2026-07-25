@@ -7,6 +7,7 @@ yarn-error.log*
 lerna-debug.log*
 .pnpm-debug.log*
 
+/projects 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
@@ -78,6 +79,14 @@ web_modules/
 .env.test.local
 .env.production.local
 .env.local
+
+# Zeno local secrets (provider keys / config — never commit)
+.e2e/
+
+# Internal design/build docs (not part of the public repo)
+task.md
+plan.md
+design.md
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
